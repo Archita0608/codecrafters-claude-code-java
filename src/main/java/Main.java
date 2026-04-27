@@ -3,9 +3,10 @@ import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 
+// Updated imports to match the SDK structure
 import com.openai.models.chat.completions.ChatCompletionTool; 
 import com.openai.models.chat.completions.ChatCompletionCreateParams.Function;
-import com.openai.models.shared.JsonSchema; // Often located in .shared or .core
+import com.openai.models.JsonSchema; 
 
 public class Main {
     public static void main(String[] args) {
@@ -15,7 +16,6 @@ public class Main {
         }
 
         String prompt = args[1];
-
         String apiKey = System.getenv("OPENROUTER_API_KEY");
         String baseUrl = System.getenv("OPENROUTER_BASE_URL");
         if (baseUrl == null || baseUrl.isEmpty()) {
@@ -31,9 +31,10 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
         
+        // Define the Read tool
         ChatCompletionTool readTool = ChatCompletionTool.builder()
                 .type(ChatCompletionTool.Type.FUNCTION)
-                .function(FunctionDefinition.builder()
+                .function(Function.builder() // Use 'Function' instead of 'FunctionDefinition'
                         .name("Read")
                         .description("Read and return the contents of a file")
                         .parameters(JsonSchema.builder()
@@ -46,10 +47,12 @@ public class Main {
                         .build())
                 .build();
 
+        // Build the request and ADD the tool
         ChatCompletion response = client.chat().completions().create(
                 ChatCompletionCreateParams.builder()
                         .model("anthropic/claude-haiku-4.5")
                         .addUserMessage(prompt)
+                        .addTool(readTool) // This is the crucial line!
                         .build()
         );
 
@@ -57,10 +60,6 @@ public class Main {
             throw new RuntimeException("no choices in response");
         }
 
-        // You can use print statements as follows for debugging, they'll be visible when running tests.
-        System.err.println("Logs from your program will appear here!");
-
-        // TODO: Uncomment the line below to pass the first stage
         System.out.print(response.choices().get(0).message().content().orElse(""));
     }
 }
