@@ -5,6 +5,7 @@ import com.openai.models.FunctionDefinition;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionMessage;
+import com.openai.models.chat.completions.ChatCompletionMessageParam;
 import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 
@@ -36,14 +37,10 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        // 1. Initialize message history
-        List<ChatCompletionMessage> messages = new ArrayList<>();
-        messages.add(ChatCompletionMessage.builder()
-                .role(ChatCompletionMessage.Role.USER)
-                .content(prompt)
-                .build());
+        // 1. Maintain history using MessageParam (this satisfies the compiler)
+        List<ChatCompletionMessageParam> messages = new ArrayList<>();
+        messages.add(ChatCompletionMessageParam.ofUserMessage(prompt));
 
-        // Define the tool
         Map<String, Object> parametersMap = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -64,47 +61,40 @@ public class Main {
                         .build())
                 .build();
 
-        // 2. Start the Agent Loop
         while (true) {
             ChatCompletion response = client.chat().completions().create(
                     ChatCompletionCreateParams.builder()
                             .model("anthropic/claude-haiku-4.5")
-                            .messages(messages) // Send the entire history
+                            .messages(messages) 
                             .addTool(readTool)
                             .build()
             );
 
             if (response.choices().isEmpty()) break;
 
-            ChatCompletionMessage assistantMessage = response.choices().get(0).message();
-            messages.add(assistantMessage); // Record assistant's response in history
+            ChatCompletionMessage assistantMsg = response.choices().get(0).message();
+            
+            // Add assistant response to history (convert to Param)
+            messages.add(assistantMsg.asParam());
 
-            // 3. Check for tool calls
-            if (assistantMessage.toolCalls().isPresent() && !assistantMessage.toolCalls().get().isEmpty()) {
-                for (ChatCompletionMessageToolCall toolCall : assistantMessage.toolCalls().get()) {
-                    String functionName = toolCall.function().name();
-                    
-                    if ("Read".equals(functionName)) {
+            if (assistantMsg.toolCalls().isPresent() && !assistantMsg.toolCalls().get().isEmpty()) {
+                for (ChatCompletionMessageToolCall toolCall : assistantMsg.toolCalls().get()) {
+                    if ("Read".equals(toolCall.function().name())) {
                         String filePath = parseFilePath(toolCall.function().arguments());
                         String content;
                         try {
                             content = Files.readString(Paths.get(filePath));
                         } catch (Exception e) {
-                            content = "Error reading file: " + e.getMessage();
+                            content = "Error: " + e.getMessage();
                         }
 
-                        // 4. Feed the tool result back into the history
-                        messages.add(ChatCompletionMessage.builder()
-                                .role(ChatCompletionMessage.Role.TOOL)
-                                .toolCallId(toolCall.id())
-                                .content(content)
-                                .build());
+                        // Add tool result to history
+                        messages.add(ChatCompletionMessageParam.ofToolMessage(toolCall.id(), content));
                     }
                 }
-                // Continue loop to send tool results back to the LLM
             } else {
-                // 5. Final response received (no more tool calls)
-                System.out.print(assistantMessage.content().orElse(""));
+                // Final text response
+                System.out.print(assistantMsg.content().orElse(""));
                 break;
             }
         }
