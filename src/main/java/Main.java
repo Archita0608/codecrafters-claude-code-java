@@ -8,6 +8,9 @@ import com.openai.models.chat.completions.ChatCompletionMessage;
 import com.openai.models.chat.completions.ChatCompletionMessageParam;
 import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
+import com.openai.models.chat.completions.ChatCompletionUserMessageParam;
+import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam;
+import com.openai.models.chat.completions.ChatCompletionToolMessageParam;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -37,23 +40,19 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        // 1. Build User Message Param explicitly
+        // 1. Initial history
         List<ChatCompletionMessageParam> messages = new ArrayList<>();
         messages.add(ChatCompletionMessageParam.ofUser(
-            com.openai.models.chat.completions.ChatCompletionUserMessageParam.builder()
-                .role(com.openai.models.chat.completions.ChatCompletionUserMessageParam.Role.USER)
-                .content(com.openai.models.chat.completions.ChatCompletionUserMessageParam.Content.ofText(prompt))
+            ChatCompletionUserMessageParam.builder()
+                .content(ChatCompletionUserMessageParam.Content.ofText(prompt))
                 .build()
         ));
 
-        // Tool Definition
+        // Tool Setup
         Map<String, Object> parametersMap = Map.of(
             "type", "object",
             "properties", Map.of(
-                "file_path", Map.of(
-                    "type", "string",
-                    "description", "The path to the file to read"
-                )
+                "file_path", Map.of("type", "string", "description", "The path to the file to read")
             ),
             "required", List.of("file_path")
         );
@@ -67,6 +66,7 @@ public class Main {
                         .build())
                 .build();
 
+        // 2. Loop
         while (true) {
             ChatCompletion response = client.chat().completions().create(
                     ChatCompletionCreateParams.builder()
@@ -80,10 +80,9 @@ public class Main {
 
             ChatCompletionMessage assistantMsg = response.choices().get(0).message();
             
-            // 2. Add Assistant Message to history manually
+            // Record assistant message
             messages.add(ChatCompletionMessageParam.ofAssistant(
-                com.openai.models.chat.completions.ChatCompletionAssistantMessageParam.builder()
-                    .role(com.openai.models.chat.completions.ChatCompletionAssistantMessageParam.Role.ASSISTANT)
+                ChatCompletionAssistantMessageParam.builder()
                     .content(assistantMsg.content().orElse(null))
                     .toolCalls(assistantMsg.toolCalls().orElse(null))
                     .build()
@@ -100,17 +99,17 @@ public class Main {
                             content = "Error: " + e.getMessage();
                         }
 
-                        // 3. Add Tool Result Message explicitly
+                        // Add tool result
                         messages.add(ChatCompletionMessageParam.ofTool(
-                            com.openai.models.chat.completions.ChatCompletionToolMessageParam.builder()
-                                .role(com.openai.models.chat.completions.ChatCompletionToolMessageParam.Role.TOOL)
+                            ChatCompletionToolMessageParam.builder()
                                 .toolCallId(toolCall.id())
-                                .content(com.openai.models.chat.completions.ChatCompletionToolMessageParam.Content.ofText(content))
+                                .content(ChatCompletionToolMessageParam.Content.ofText(content))
                                 .build()
                         ));
                     }
                 }
             } else {
+                // Final answer
                 System.out.print(assistantMsg.content().orElse(""));
                 break;
             }
