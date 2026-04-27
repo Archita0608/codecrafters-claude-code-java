@@ -3,6 +3,10 @@ import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 
+import com.openai.models.ChatCompletionTool;
+import com.openai.models.FunctionDefinition;
+import com.openai.models.JsonSchema;
+
 public class Main {
     public static void main(String[] args) {
         if (args.length < 2 || !"-p".equals(args[0])) {
