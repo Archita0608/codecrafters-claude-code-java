@@ -77,16 +77,16 @@ public class Main {
 
             ChatCompletionMessage assistantMsg = response.choices().get(0).message();
             
-            // FIX: Use an empty string if content is null to avoid NullPointerException
-            String content = assistantMsg.content().orElse("");
+            // Build the Assistant Message Param carefully
+            ChatCompletionAssistantMessageParam.Builder assistantBuilder = ChatCompletionAssistantMessageParam.builder()
+                    .content(assistantMsg.content().orElse(""));
 
-            // Record assistant message
-            messages.add(ChatCompletionMessageParam.ofAssistant(
-                ChatCompletionAssistantMessageParam.builder()
-                    .content(content) 
-                    .toolCalls(assistantMsg.toolCalls().orElse(null))
-                    .build()
-            ));
+            // ONLY set toolCalls if they are present to avoid NullPointerException
+            if (assistantMsg.toolCalls().isPresent()) {
+                assistantBuilder.toolCalls(assistantMsg.toolCalls().get());
+            }
+
+            messages.add(ChatCompletionMessageParam.ofAssistant(assistantBuilder.build()));
 
             if (assistantMsg.toolCalls().isPresent() && !assistantMsg.toolCalls().get().isEmpty()) {
                 for (ChatCompletionMessageToolCall toolCall : assistantMsg.toolCalls().get()) {
