@@ -10,6 +10,7 @@ import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
 
@@ -35,7 +36,14 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        // 1. Define the tool
+        // 1. Initialize message history
+        List<ChatCompletionMessage> messages = new ArrayList<>();
+        messages.add(ChatCompletionMessage.builder()
+                .role(ChatCompletionMessage.Role.USER)
+                .content(prompt)
+                .build());
+
+        // Define the tool
         Map<String, Object> parametersMap = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -56,49 +64,53 @@ public class Main {
                         .build())
                 .build();
 
-        // 2. Request completion
-        ChatCompletion response = client.chat().completions().create(
-                ChatCompletionCreateParams.builder()
-                        .model("anthropic/claude-haiku-4.5")
-                        .addUserMessage(prompt)
-                        .addTool(readTool)
-                        .build()
-        );
+        // 2. Start the Agent Loop
+        while (true) {
+            ChatCompletion response = client.chat().completions().create(
+                    ChatCompletionCreateParams.builder()
+                            .model("anthropic/claude-haiku-4.5")
+                            .messages(messages) // Send the entire history
+                            .addTool(readTool)
+                            .build()
+            );
 
-        if (response.choices().isEmpty()) {
-            throw new RuntimeException("no choices in response");
-        }
+            if (response.choices().isEmpty()) break;
 
-        ChatCompletionMessage message = response.choices().get(0).message();
+            ChatCompletionMessage assistantMessage = response.choices().get(0).message();
+            messages.add(assistantMessage); // Record assistant's response in history
 
-        // 3. Handle Tool Calls
-        if (message.toolCalls().isPresent() && !message.toolCalls().get().isEmpty()) {
-            ChatCompletionMessageToolCall toolCall = message.toolCalls().get().get(0);
-            String functionName = toolCall.function().name();
-            
-            if ("Read".equals(functionName)) {
-                String arguments = toolCall.function().arguments();
-                // Simple parsing for {"file_path": "..."}
-                String filePath = parseFilePath(arguments);
-                
-                try {
-                    String content = Files.readString(Paths.get(filePath));
-                    System.out.print(content);
-                } catch (Exception e) {
-                    System.err.println("Error reading file: " + e.getMessage());
+            // 3. Check for tool calls
+            if (assistantMessage.toolCalls().isPresent() && !assistantMessage.toolCalls().get().isEmpty()) {
+                for (ChatCompletionMessageToolCall toolCall : assistantMessage.toolCalls().get()) {
+                    String functionName = toolCall.function().name();
+                    
+                    if ("Read".equals(functionName)) {
+                        String filePath = parseFilePath(toolCall.function().arguments());
+                        String content;
+                        try {
+                            content = Files.readString(Paths.get(filePath));
+                        } catch (Exception e) {
+                            content = "Error reading file: " + e.getMessage();
+                        }
+
+                        // 4. Feed the tool result back into the history
+                        messages.add(ChatCompletionMessage.builder()
+                                .role(ChatCompletionMessage.Role.TOOL)
+                                .toolCallId(toolCall.id())
+                                .content(content)
+                                .build());
+                    }
                 }
+                // Continue loop to send tool results back to the LLM
+            } else {
+                // 5. Final response received (no more tool calls)
+                System.out.print(assistantMessage.content().orElse(""));
+                break;
             }
-        } else {
-            // 4. Handle regular text response
-            System.out.print(message.content().orElse(""));
         }
     }
 
-    /**
-     * Helper to extract file_path from JSON string like {"file_path": "apple.py"}
-     */
     private static String parseFilePath(String json) {
-        // Find the value after "file_path":
         int start = json.indexOf("\"file_path\":") + 12;
         int firstQuote = json.indexOf("\"", start) + 1;
         int lastQuote = json.indexOf("\"", firstQuote);
