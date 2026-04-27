@@ -47,7 +47,6 @@ public class Main {
                 .build()
         ));
 
-        // 1. Tool Setup - Now including "Write"
         ChatCompletionTool readTool = createTool("Read", "Read and return the contents of a file", 
             Map.of("file_path", Map.of("type", "string", "description", "The path to the file to read")), 
             List.of("file_path"));
@@ -115,7 +114,6 @@ public class Main {
         }
     }
 
-    // Helper to dry up tool creation
     private static ChatCompletionTool createTool(String name, String desc, Map<String, Object> props, List<String> required) {
         return ChatCompletionTool.builder()
                 .type(JsonValue.from("function"))
@@ -127,13 +125,31 @@ public class Main {
                 .build();
     }
 
-    // Robust enough for simple key-value extraction in this challenge
     private static String parseJsonArg(String json, String key) {
+        // Find the key start
         String search = "\"" + key + "\":";
-        int startIdx = json.indexOf(search) + search.length();
-        int firstQuote = json.indexOf("\"", startIdx) + 1;
-        int lastQuote = json.indexOf("\"", firstQuote);
-        // Handle escaped quotes in content if necessary, but this works for standard challenge paths
-        return json.substring(firstQuote, lastQuote).replace("\\n", "\n").replace("\\\"", "\"");
+        int keyIdx = json.indexOf(search);
+        if (keyIdx == -1) return "";
+
+        // Find the opening quote of the value
+        int valStart = json.indexOf("\"", keyIdx + search.length()) + 1;
+        
+        // Greedily find the closing quote by looking for the next key or the end of the JSON
+        // This is a hack for the challenge to avoid importing a full JSON parser
+        int valEnd;
+        if (json.contains("\", \"")) {
+            // If there's another property following
+            valEnd = json.indexOf("\", \"", valStart);
+        } else {
+            // If it's the last property
+            valEnd = json.lastIndexOf("\"");
+        }
+        
+        if (valEnd <= valStart) valEnd = json.length() - 1;
+
+        return json.substring(valStart, valEnd)
+                .replace("\\n", "\n")
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\");
     }
 }
