@@ -2,11 +2,10 @@ import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
-
-// Updated imports to match the SDK structure
-import com.openai.models.chat.completions.ChatCompletionTool; 
+import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.chat.completions.ChatCompletionCreateParams.Function;
-import com.openai.models.JsonSchema; 
+import java.util.Map;
+import java.util.List;
 
 public class Main {
     public static void main(String[] args) {
@@ -30,29 +29,33 @@ public class Main {
                 .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .build();
-        
-        // Define the Read tool
+
+        // Build the tool parameters using Map instead of JsonSchema
+        Map<String, Object> parameters = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                "file_path", Map.of(
+                    "type", "string",
+                    "description", "The path to the file to read"
+                )
+            ),
+            "required", List.of("file_path")
+        );
+
         ChatCompletionTool readTool = ChatCompletionTool.builder()
                 .type(ChatCompletionTool.Type.FUNCTION)
-                .function(Function.builder() // Use 'Function' instead of 'FunctionDefinition'
+                .function(Function.builder()
                         .name("Read")
                         .description("Read and return the contents of a file")
-                        .parameters(JsonSchema.builder()
-                                .putProperty("file_path", JsonSchema.builder()
-                                        .type(JsonSchema.Type.STRING)
-                                        .description("The path to the file to read")
-                                        .build())
-                                .addRequired("file_path")
-                                .build())
+                        .putAdditionalProperty("parameters", parameters)
                         .build())
                 .build();
 
-        // Build the request and ADD the tool
         ChatCompletion response = client.chat().completions().create(
                 ChatCompletionCreateParams.builder()
                         .model("anthropic/claude-haiku-4.5")
                         .addUserMessage(prompt)
-                        .addTool(readTool) // This is the crucial line!
+                        .addTool(readTool)
                         .build()
         );
 
