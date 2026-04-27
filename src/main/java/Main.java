@@ -47,41 +47,33 @@ public class Main {
                 .build()
         ));
 
-        Map<String, Object> parametersMap = Map.of(
-            "type", "object",
-            "properties", Map.of(
-                "file_path", Map.of("type", "string", "description", "The path to the file to read")
-            ),
-            "required", List.of("file_path")
-        );
+        // 1. Tool Setup - Now including "Write"
+        ChatCompletionTool readTool = createTool("Read", "Read and return the contents of a file", 
+            Map.of("file_path", Map.of("type", "string", "description", "The path to the file to read")), 
+            List.of("file_path"));
 
-        ChatCompletionTool readTool = ChatCompletionTool.builder()
-                .type(JsonValue.from("function"))
-                .function(FunctionDefinition.builder()
-                        .name("Read")
-                        .description("Read and return the contents of a file")
-                        .parameters(JsonValue.from(parametersMap))
-                        .build())
-                .build();
+        ChatCompletionTool writeTool = createTool("Write", "Write content to a file", 
+            Map.of(
+                "file_path", Map.of("type", "string", "description", "The path of the file to write to"),
+                "content", Map.of("type", "string", "description", "The content to write to the file")
+            ), 
+            List.of("file_path", "content"));
 
         while (true) {
             ChatCompletion response = client.chat().completions().create(
                     ChatCompletionCreateParams.builder()
                             .model("anthropic/claude-haiku-4.5")
                             .messages(messages) 
-                            .addTool(readTool)
+                            .tools(List.of(readTool, writeTool)) 
                             .build()
             );
 
             if (response.choices().isEmpty()) break;
 
             ChatCompletionMessage assistantMsg = response.choices().get(0).message();
-            
-            // Build the Assistant Message Param carefully
             ChatCompletionAssistantMessageParam.Builder assistantBuilder = ChatCompletionAssistantMessageParam.builder()
                     .content(assistantMsg.content().orElse(""));
 
-            // ONLY set toolCalls if they are present to avoid NullPointerException
             if (assistantMsg.toolCalls().isPresent()) {
                 assistantBuilder.toolCalls(assistantMsg.toolCalls().get());
             }
@@ -90,22 +82,31 @@ public class Main {
 
             if (assistantMsg.toolCalls().isPresent() && !assistantMsg.toolCalls().get().isEmpty()) {
                 for (ChatCompletionMessageToolCall toolCall : assistantMsg.toolCalls().get()) {
-                    if ("Read".equals(toolCall.function().name())) {
-                        String filePath = parseFilePath(toolCall.function().arguments());
-                        String fileContent;
-                        try {
-                            fileContent = Files.readString(Paths.get(filePath));
-                        } catch (Exception e) {
-                            fileContent = "Error: " + e.getMessage();
-                        }
+                    String funcName = toolCall.function().name();
+                    String argsJson = toolCall.function().arguments();
+                    String toolResult;
 
-                        messages.add(ChatCompletionMessageParam.ofTool(
-                            ChatCompletionToolMessageParam.builder()
-                                .toolCallId(toolCall.id())
-                                .content(ChatCompletionToolMessageParam.Content.ofText(fileContent))
-                                .build()
-                        ));
+                    try {
+                        if ("Read".equals(funcName)) {
+                            toolResult = Files.readString(Paths.get(parseJsonArg(argsJson, "file_path")));
+                        } else if ("Write".equals(funcName)) {
+                            String path = parseJsonArg(argsJson, "file_path");
+                            String content = parseJsonArg(argsJson, "content");
+                            Files.writeString(Paths.get(path), content);
+                            toolResult = "Success";
+                        } else {
+                            toolResult = "Error: Unknown tool";
+                        }
+                    } catch (Exception e) {
+                        toolResult = "Error: " + e.getMessage();
                     }
+
+                    messages.add(ChatCompletionMessageParam.ofTool(
+                        ChatCompletionToolMessageParam.builder()
+                            .toolCallId(toolCall.id())
+                            .content(ChatCompletionToolMessageParam.Content.ofText(toolResult))
+                            .build()
+                    ));
                 }
             } else {
                 System.out.print(assistantMsg.content().orElse(""));
@@ -114,10 +115,25 @@ public class Main {
         }
     }
 
-    private static String parseFilePath(String json) {
-        int start = json.indexOf("\"file_path\":") + 12;
-        int firstQuote = json.indexOf("\"", start) + 1;
+    // Helper to dry up tool creation
+    private static ChatCompletionTool createTool(String name, String desc, Map<String, Object> props, List<String> required) {
+        return ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name(name)
+                        .description(desc)
+                        .parameters(JsonValue.from(Map.of("type", "object", "properties", props, "required", required)))
+                        .build())
+                .build();
+    }
+
+    // Robust enough for simple key-value extraction in this challenge
+    private static String parseJsonArg(String json, String key) {
+        String search = "\"" + key + "\":";
+        int startIdx = json.indexOf(search) + search.length();
+        int firstQuote = json.indexOf("\"", startIdx) + 1;
         int lastQuote = json.indexOf("\"", firstQuote);
-        return json.substring(firstQuote, lastQuote);
+        // Handle escaped quotes in content if necessary, but this works for standard challenge paths
+        return json.substring(firstQuote, lastQuote).replace("\\n", "\n").replace("\\\"", "\"");
     }
 }
