@@ -4,7 +4,7 @@ import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.chat.completions.ChatCompletionCreateParams.Function;
-import com.openai.core.JsonValue; // CRITICAL IMPORT
+import com.openai.core.JsonValue;
 import java.util.Map;
 import java.util.List;
 
@@ -16,6 +16,7 @@ public class Main {
         }
 
         String prompt = args[1];
+
         String apiKey = System.getenv("OPENROUTER_API_KEY");
         String baseUrl = System.getenv("OPENROUTER_BASE_URL");
         if (baseUrl == null || baseUrl.isEmpty()) {
@@ -31,7 +32,7 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        // 1. Build the schema as a Map
+        // 1. Define the tool parameters schema using a Map
         Map<String, Object> parametersMap = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -43,19 +44,19 @@ public class Main {
             "required", List.of("file_path")
         );
 
-        // 2. Wrap that Map into a JsonValue
-        JsonValue parametersJson = JsonValue.from(parametersMap);
-
-        // 3. Define the Tool using the correct builder methods
+        // 2. Build the Read tool
+        // We use ChatCompletionTool.Type.of("function") because the static FUNCTION constant 
+        // may not be available in all SDK versions.
         ChatCompletionTool readTool = ChatCompletionTool.builder()
-                .type(ChatCompletionTool.Type.FUNCTION) 
+                .type(ChatCompletionTool.Type.of("function"))
                 .function(Function.builder()
                         .name("Read")
                         .description("Read and return the contents of a file")
-                        .parameters(parametersJson) // Now passes as JsonValue
+                        .parameters(JsonValue.from(parametersMap))
                         .build())
                 .build();
 
+        // 3. Send request with the tool advertised
         ChatCompletion response = client.chat().completions().create(
                 ChatCompletionCreateParams.builder()
                         .model("anthropic/claude-haiku-4.5")
@@ -68,6 +69,7 @@ public class Main {
             throw new RuntimeException("no choices in response");
         }
 
+        // Output the response from the LLM
         System.out.print(response.choices().get(0).message().content().orElse(""));
     }
 }
