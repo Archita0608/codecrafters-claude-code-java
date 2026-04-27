@@ -37,10 +37,16 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        // 1. Maintain history using MessageParam (this satisfies the compiler)
+        // 1. Build User Message Param explicitly
         List<ChatCompletionMessageParam> messages = new ArrayList<>();
-        messages.add(ChatCompletionMessageParam.ofUserMessage(prompt));
+        messages.add(ChatCompletionMessageParam.ofUser(
+            com.openai.models.chat.completions.ChatCompletionUserMessageParam.builder()
+                .role(com.openai.models.chat.completions.ChatCompletionUserMessageParam.Role.USER)
+                .content(com.openai.models.chat.completions.ChatCompletionUserMessageParam.Content.ofText(prompt))
+                .build()
+        ));
 
+        // Tool Definition
         Map<String, Object> parametersMap = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -74,8 +80,14 @@ public class Main {
 
             ChatCompletionMessage assistantMsg = response.choices().get(0).message();
             
-            // Add assistant response to history (convert to Param)
-            messages.add(assistantMsg.asParam());
+            // 2. Add Assistant Message to history manually
+            messages.add(ChatCompletionMessageParam.ofAssistant(
+                com.openai.models.chat.completions.ChatCompletionAssistantMessageParam.builder()
+                    .role(com.openai.models.chat.completions.ChatCompletionAssistantMessageParam.Role.ASSISTANT)
+                    .content(assistantMsg.content().orElse(null))
+                    .toolCalls(assistantMsg.toolCalls().orElse(null))
+                    .build()
+            ));
 
             if (assistantMsg.toolCalls().isPresent() && !assistantMsg.toolCalls().get().isEmpty()) {
                 for (ChatCompletionMessageToolCall toolCall : assistantMsg.toolCalls().get()) {
@@ -88,12 +100,17 @@ public class Main {
                             content = "Error: " + e.getMessage();
                         }
 
-                        // Add tool result to history
-                        messages.add(ChatCompletionMessageParam.ofToolMessage(toolCall.id(), content));
+                        // 3. Add Tool Result Message explicitly
+                        messages.add(ChatCompletionMessageParam.ofTool(
+                            com.openai.models.chat.completions.ChatCompletionToolMessageParam.builder()
+                                .role(com.openai.models.chat.completions.ChatCompletionToolMessageParam.Role.TOOL)
+                                .toolCallId(toolCall.id())
+                                .content(com.openai.models.chat.completions.ChatCompletionToolMessageParam.Content.ofText(content))
+                                .build()
+                        ));
                     }
                 }
             } else {
-                // Final text response
                 System.out.print(assistantMsg.content().orElse(""));
                 break;
             }
