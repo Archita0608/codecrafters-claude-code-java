@@ -40,7 +40,6 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        // 1. Initial history
         List<ChatCompletionMessageParam> messages = new ArrayList<>();
         messages.add(ChatCompletionMessageParam.ofUser(
             ChatCompletionUserMessageParam.builder()
@@ -48,7 +47,6 @@ public class Main {
                 .build()
         ));
 
-        // Tool Setup
         Map<String, Object> parametersMap = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -66,7 +64,6 @@ public class Main {
                         .build())
                 .build();
 
-        // 2. Loop
         while (true) {
             ChatCompletion response = client.chat().completions().create(
                     ChatCompletionCreateParams.builder()
@@ -80,10 +77,13 @@ public class Main {
 
             ChatCompletionMessage assistantMsg = response.choices().get(0).message();
             
+            // FIX: Use an empty string if content is null to avoid NullPointerException
+            String content = assistantMsg.content().orElse("");
+
             // Record assistant message
             messages.add(ChatCompletionMessageParam.ofAssistant(
                 ChatCompletionAssistantMessageParam.builder()
-                    .content(assistantMsg.content().orElse(null))
+                    .content(content) 
                     .toolCalls(assistantMsg.toolCalls().orElse(null))
                     .build()
             ));
@@ -92,24 +92,22 @@ public class Main {
                 for (ChatCompletionMessageToolCall toolCall : assistantMsg.toolCalls().get()) {
                     if ("Read".equals(toolCall.function().name())) {
                         String filePath = parseFilePath(toolCall.function().arguments());
-                        String content;
+                        String fileContent;
                         try {
-                            content = Files.readString(Paths.get(filePath));
+                            fileContent = Files.readString(Paths.get(filePath));
                         } catch (Exception e) {
-                            content = "Error: " + e.getMessage();
+                            fileContent = "Error: " + e.getMessage();
                         }
 
-                        // Add tool result
                         messages.add(ChatCompletionMessageParam.ofTool(
                             ChatCompletionToolMessageParam.builder()
                                 .toolCallId(toolCall.id())
-                                .content(ChatCompletionToolMessageParam.Content.ofText(content))
+                                .content(ChatCompletionToolMessageParam.Content.ofText(fileContent))
                                 .build()
                         ));
                     }
                 }
             } else {
-                // Final answer
                 System.out.print(assistantMsg.content().orElse(""));
                 break;
             }
