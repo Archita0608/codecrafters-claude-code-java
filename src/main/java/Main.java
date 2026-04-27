@@ -3,9 +3,9 @@ import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 
-import com.openai.models.ChatCompletionTool;
-import com.openai.models.FunctionDefinition;
-import com.openai.models.JsonSchema;
+import com.openai.models.chat.completions.ChatCompletionTool; 
+import com.openai.models.chat.completions.ChatCompletionCreateParams.Function;
+import com.openai.models.shared.JsonSchema; // Often located in .shared or .core
 
 public class Main {
     public static void main(String[] args) {
