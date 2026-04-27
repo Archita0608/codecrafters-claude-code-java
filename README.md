@@ -3,33 +3,57 @@
 This is a starting point for Java solutions to the
 ["Build Your own Claude Code" Challenge](https://codecrafters.io/challenges/claude-code).
 
-Claude Code is an AI coding assistant that uses Large Language Models (LLMs) to
-understand code and perform actions through tool calls. In this challenge,
-you'll build your own Claude Code from scratch by implementing an LLM-powered
-coding assistant.
+Claude Code Clone (Java)
+This is a local development agent built in Java that uses the OpenAI SDK (via OpenRouter) to interact with your file system and execute terminal commands. It functions as a loop-based agent capable of autonomous file manipulation and system exploration based on user prompts.
 
-Along the way you'll learn about HTTP RESTful APIs, OpenAI-compatible tool
-calling, agent loop, and how to integrate multiple tools into an AI assistant.
+🚀 Features
+Autonomous Agent Loop: Maintains a conversation history and iterates until the user's request is fully resolved.
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+Tool-Use Capabilities:
 
-# Passing the first stage
+Read: Inspects the contents of local files.
 
-The entry point for your `claude-code` implementation is in
-`src/main/java/Main.java`. Study and uncomment the relevant code, and submit to
-pass the first stage:
+Write: Creates or updates files with specified content.
 
-```sh
-codecrafters submit
-```
+Bash: Executes shell commands and captures output (STDOUT/STDERR) to inform its next steps.
 
-# Stage 2 & beyond
+Intelligent Context: Automatically feeds tool results back to the LLM to allow for multi-step reasoning.
 
-Note: This section is for stages 2 and beyond.
+🛠 Prerequisites
+Java 17+
 
-1. Ensure you have `mvn` installed locally.
-2. Run `./your_program.sh` to run your program, which is implemented in
-   `src/main/java/Main.java`.
-3. Run `codecrafters submit` to submit your solution to CodeCrafters. Test
-   output will be streamed to your terminal.
+Maven (for dependency management and compilation)
+
+An API Key from OpenRouter (or any OpenAI-compatible provider).
+
+⚙️ Configuration
+Set the following environment variables before running the program:
+
+Bash
+export OPENROUTER_API_KEY="your_api_key_here"
+# Optional: Defaults to OpenRouter's v1 endpoint
+export OPENROUTER_BASE_URL="https://openrouter.ai/api/v1" 
+📖 Usage
+Compile and run the agent using the provided shell script:
+
+Bash
+./your_program.sh -p "Your instruction here"
+Examples:
+Code Generation: ./your_program.sh -p "Create a simple Python script in app/main.py that prints 'Hello World'"
+
+Project Analysis: ./your_program.sh -p "List the files in this directory and tell me what the README says about setup."
+
+System Tasks: ./your_program.sh -p "Run the tests using the command 'mvn test' and fix any files that fail."
+
+🏗 How it Works
+Parsing: The CLI accepts a prompt via the -p flag.
+
+Reasoning: The prompt is sent to anthropic/claude-haiku-4.5.
+
+Action: If the model needs information or needs to make a change, it calls a tool (Read, Write, or Bash).
+
+Execution: The Java backend executes the requested tool locally.
+
+Observation: The results are appended to the message history and sent back to the model.
+
+Completion: The loop ends when the model provides a final text response to the user.
