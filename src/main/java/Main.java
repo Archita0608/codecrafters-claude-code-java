@@ -26,6 +26,21 @@ public class Main {
                 .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .build();
+        
+        ChatCompletionTool readTool = ChatCompletionTool.builder()
+                .type(ChatCompletionTool.Type.FUNCTION)
+                .function(FunctionDefinition.builder()
+                        .name("Read")
+                        .description("Read and return the contents of a file")
+                        .parameters(JsonSchema.builder()
+                                .putProperty("file_path", JsonSchema.builder()
+                                        .type(JsonSchema.Type.STRING)
+                                        .description("The path to the file to read")
+                                        .build())
+                                .addRequired("file_path")
+                                .build())
+                        .build())
+                .build();
 
         ChatCompletion response = client.chat().completions().create(
                 ChatCompletionCreateParams.builder()
