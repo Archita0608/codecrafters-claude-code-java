@@ -4,6 +4,7 @@ import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.chat.completions.ChatCompletionCreateParams.Function;
+import com.openai.core.JsonValue; // CRITICAL IMPORT
 import java.util.Map;
 import java.util.List;
 
@@ -30,8 +31,8 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        // Build the tool parameters using Map instead of JsonSchema
-        Map<String, Object> parameters = Map.of(
+        // 1. Build the schema as a Map
+        Map<String, Object> parametersMap = Map.of(
             "type", "object",
             "properties", Map.of(
                 "file_path", Map.of(
@@ -42,12 +43,16 @@ public class Main {
             "required", List.of("file_path")
         );
 
+        // 2. Wrap that Map into a JsonValue
+        JsonValue parametersJson = JsonValue.from(parametersMap);
+
+        // 3. Define the Tool using the correct builder methods
         ChatCompletionTool readTool = ChatCompletionTool.builder()
-                .type(ChatCompletionTool.Type.FUNCTION)
+                .type(ChatCompletionTool.Type.FUNCTION) 
                 .function(Function.builder()
                         .name("Read")
                         .description("Read and return the contents of a file")
-                        .putAdditionalProperty("parameters", parameters)
+                        .parameters(parametersJson) // Now passes as JsonValue
                         .build())
                 .build();
 
